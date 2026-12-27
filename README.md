@@ -1,6 +1,6 @@
 # skill-drift
 
-`skill-drift` 0.1.0 checks whether an agent skill package's stated paths and
+`skill-drift` 0.2.0 checks whether an agent skill package's stated paths and
 basic metadata still match the disk. It is deterministic, offline, and uses
 only the Python standard library at runtime: no daemon, LLM, network, or keys.
 A finding means **check this claim**.
@@ -27,13 +27,13 @@ folders such as `.claude/skills` and `.cursor/skills`. It skips `.git`,
 are not traversed. No packages gives PASS, exit 0, and `no skills found`.
 Unreadable or invalid UTF-8 SKILL.md files produce parse errors.
 
-The file must begin with an exact `---` line and close its frontmatter with
-another `---` line. Supported YAML is a subset: `key: value`, quoted or
-unquoted scalar values, and block lists under a key. Blank lines and full-line
-comments are accepted. Nested maps, anchors, tags, flow collections, multiline
-scalars, duplicate keys, and malformed blocks are parse errors. Name and
-description must be scalars. Quoted values are treated literally, without
-YAML escape processing; inline comments are not interpreted.
+The file must begin with a `---` line (optionally preceded by a UTF-8 BOM)
+and close its frontmatter with another `---` line. The YAML subset supports
+plain and quoted scalars, inline comments, block scalars (`|`, `>`, and their
+`-` and `+` variants), block and flow lists, and one-level nested maps.
+Double-quoted `\"`, `\\`, and `\n` escapes and doubled single quotes are
+decoded. Name and description must be scalars. Anchors, aliases, tags, flow
+maps, multi-level nesting, duplicate keys, and malformed blocks are rejected.
 
 ## Checks and severities
 
@@ -52,13 +52,18 @@ Name and description are HIGH by design because they make a skill loadable
 and discoverable. Name matching is a convention, not universal across hosts.
 
 Path checks inspect the body after frontmatter, using backticked or bare
-tokens containing `/` and ending in `.py`, `.js`, `.ts`, `.md`, `.json`,
-`.yaml`, `.yml`, `.toml`, `.sh`, `.go`, `.rs`, or `.txt`, plus references
-under `scripts/`, `references/`, `examples/`, `tests/`, `docs/`, and `bin/`.
-URLs beginning http:// or https://, absolute paths, and tokens containing `*`
-are skipped. Paths resolve against the skill directory first, then the audit
-root. A trailing slash requires a directory. Shebang detection checks the
-first two bytes for `#!`; permission checks inspect mode bits.
+paths and Markdown link destinations. Recognized extensions are `.py`, `.js`,
+`.ts`, `.md`, `.json`, `.yaml`, `.yml`, `.toml`, `.sh`, `.go`, `.rs`, `.txt`,
+`.png`, `.jpg`, `.jpeg`, `.gif`, `.svg`, `.webp`, `.ico`, `.pdf`, `.csv`,
+`.html`, `.htm`, `.css`, `.xml`, `.ps1`, `.bat`, `.cmd`, `.rb`, `.php`,
+`.java`, `.c`, `.h`, `.cpp`, `.hpp`, and `.ipynb`. Paths under `scripts/`,
+`references/`, `examples/`, `tests/`, `docs/`, `bin/`, `assets/`, and
+`templates/` are also recognized. Backslashes are normalized to slashes;
+query strings and fragments are removed. URLs, absolute and drive-letter paths,
+and tokens containing `*` are skipped. Paths resolve against the skill
+directory first, then the audit root; `../` paths use only the skill directory.
+A trailing slash requires a directory. Shebang detection checks the first two
+bytes for `#!`; permission checks inspect mode bits.
 
 Findings include skill directory relative to the root, file, 1-based line,
 kind, claim, severity, and detail. Metadata diagnostics use the opening lines;
@@ -133,7 +138,7 @@ during a run can affect results; this is a snapshot-style audit, not a monitor.
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 python3 -m build
 python3 -m venv /tmp/skill-drift-smoke
-/tmp/skill-drift-smoke/bin/pip install dist/skill_drift-0.1.0-py3-none-any.whl
+/tmp/skill-drift-smoke/bin/pip install dist/skill_drift-0.2.0-py3-none-any.whl
 /tmp/skill-drift-smoke/bin/skill-drift audit examples/sample-skills/good-skill
 ```
 
