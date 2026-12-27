@@ -51,10 +51,33 @@ class DiscoveryTests(unittest.TestCase):
     def test_missing_close(self):
         self.assertTrue(read_skill(self.skill(text='---\nname: demo')).error)
     def test_complex_yaml(self):
-        for field in ('description: |','description: >','description: &anchor value','description: {a: b}','description: [a, b]','extra:\n  nested: value','description: *anchor'):
+        for field in ('description: &anchor value','description: !tag value','description: {a: b}','description: [a, b]','description: *anchor', 'extra:\n  nested:\n    deeper: value', 'extra:\n  x: a\n  x: b'):
             with self.subTest(field=field):
                 self.assertTrue(read_skill(self.skill(text='---\nname: demo\n'+field+'\n---\nBody')).error)
     def test_duplicate_key(self):
         self.assertTrue(read_skill(self.skill(text='---\nname: a\nname: b\n---\nBody')).error)
     def test_unterminated_quote(self):
         self.assertTrue(read_skill(self.skill(text='---\nname: "demo\n---\nBody')).error)
+
+    def test_extended_frontmatter(self):
+        text = "\ufeff---\nname: demo # comment\ndescription: Use when: building C# and F# things # comment\nmetadata:\n  version: 1\n  author: tester\nallowed-tools: [Read, 'Grep, files', \"Search\"]\nquoted: \"a\\n\\\"b\\\\c\"\nsingle: 'it''s fine'\n---\nBody"
+        result = read_skill(self.skill(text=text))
+        self.assertFalse(result.error, result.error)
+        self.assertEqual(result.metadata['description'], 'Use when: building C# and F# things')
+        self.assertEqual(result.metadata['name'], 'demo')
+        self.assertEqual(result.metadata['metadata'], {'version': '1', 'author': 'tester'})
+        self.assertEqual(result.metadata['allowed-tools'], ['Read', 'Grep, files', 'Search'])
+        self.assertEqual(result.metadata['quoted'], 'a\n"b\\c')
+        self.assertEqual(result.metadata['single'], "it's fine")
+
+    def test_block_scalars(self):
+        for marker, expected in [('|', 'first\nsecond\n\nthird\n'), ('|-', 'first\nsecond\n\nthird'), ('|+', 'first\nsecond\n\nthird\n'), ('>', 'first second\n\nthird\n'), ('>-', 'first second\n\nthird'), ('>+', 'first second\n\nthird\n')]:
+            with self.subTest(marker=marker):
+                result = read_skill(self.skill(text='---\nname: demo\ndescription: ' + marker + '\n  first\n  second\n\n  third\n---\nBody'))
+                self.assertFalse(result.error, result.error)
+                self.assertEqual(result.metadata['description'], expected)
+
+    def test_name_description_must_be_scalar(self):
+        for field in ('name: [demo]', 'description:\n  nested: value'):
+            with self.subTest(field=field):
+                self.assertTrue(read_skill(self.skill(text='---\n' + field + '\n---\nBody')).error)
