@@ -28,7 +28,7 @@ class CliTests(unittest.TestCase):
     def test_json(self):
         self.write(); code,out=self.run_cli('audit',str(self.root),'--json'); r=json.loads(out); self.assertEqual(code,r['exit_code']); self.assertEqual(r['verdict'],'PASS')
     def test_parse_error(self):
-        self.write(front='name: demo\ndescription: |'); code,out=self.run_cli('audit',str(self.root),'--json'); self.assertEqual(code,2); self.assertEqual(json.loads(out)['parse_error_count'],1)
+        self.write(front='name: demo\ndescription: &anchor value'); code,out=self.run_cli('audit',str(self.root),'--json'); self.assertEqual(code,2); self.assertEqual(json.loads(out)['parse_error_count'],1)
     def test_missing_path(self):
         code,out=self.run_cli('audit',str(self.root/'missing'),'--json'); self.assertEqual(code,2); self.assertEqual(json.loads(out)['parse_error_count'],1)
     def test_repeat_ignore(self):
@@ -37,7 +37,7 @@ class CliTests(unittest.TestCase):
     def test_version(self):
         out=io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as cm: main(['--version'])
-        self.assertEqual(cm.exception.code,0); self.assertIn('0.1.0',out.getvalue())
+        self.assertEqual(cm.exception.code,0); self.assertIn('0.2.0',out.getvalue())
     def test_help(self):
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as cm: main(['--help'])
         self.assertEqual(cm.exception.code,0)
