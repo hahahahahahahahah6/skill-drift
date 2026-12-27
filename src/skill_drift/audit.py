@@ -17,15 +17,24 @@ class Finding:
     detail: str
 
 TOKEN = re.compile(r'`([^`\n]+)`|([^\s`<>"\']+)')
-EXT = re.compile(r'\.(py|js|ts|md|json|yaml|yml|toml|sh|go|rs|txt)$')
-DIR = re.compile(r'^(?:\./)?(?:scripts|references|examples|tests|docs|bin)/')
+LINK = re.compile(r'\[[^]\n]*\]\(\s*(?:<([^>\n]+)>|([^\s)]+))(?:\s+["\'][^\n]*?["\'])?\s*\)')
+EXT = re.compile(r'\.(?:py|js|ts|md|json|yaml|yml|toml|sh|go|rs|txt|png|jpg|jpeg|gif|svg|webp|ico|pdf|csv|html|htm|css|xml|ps1|bat|cmd|rb|php|java|c|h|cpp|hpp|ipynb)$', re.IGNORECASE)
+DIR = re.compile(r'^(?:\./)?(?:scripts|references|examples|tests|docs|bin|assets|templates)/')
 
 
 def claims(line):
-    for match in TOKEN.finditer(line):
-        token = (match[1] or match[2]).strip('()[]{}.,;:!?')
+    destinations = []
+    def replace_link(match):
+        destinations.append(match[1] or match[2])
+        return ' '
+    remainder = LINK.sub(replace_link, line)
+    tokens = destinations + [match[1] or match[2] for match in TOKEN.finditer(remainder)]
+    for raw in tokens:
+        token = raw.strip('()[]{} ,;:!')
         if token.startswith(('http://', 'https://', '/', '~/', '\\')) or '*' in token or re.match(r'^[A-Za-z]:[/\\]', token):
             continue
+        token = token.replace('\\', '/').split('#', 1)[0].split('?', 1)[0]
+        token = token.rstrip('.,;:!')
         if '/' in token and (EXT.search(token) or DIR.match(token)):
             yield token
 
@@ -69,7 +78,7 @@ def audit(root, fail_on='high', ignore=(), limit=500):
         for number, line in enumerate(skill.body.splitlines(), skill.body_line):
             for claim in claims(line):
                 local = skill.directory / claim
-                target = local if local.exists() else root / claim
+                target = local if local.exists() or claim.startswith('../') else root / claim
                 exists = target.is_dir() if claim.endswith('/') else target.exists()
                 if not exists:
                     add(number, 'referenced-file', claim, 'HIGH', 'Referenced path does not exist')
