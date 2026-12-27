@@ -86,3 +86,25 @@ class AuditTests(unittest.TestCase):
         self.assertEqual([f['skill'] for f in self.report()['findings']], ['a','z'])
     def test_body_line(self):
         self.skill(body=BODY+'docs/a.md'); self.assertEqual(self.report()['findings'][0]['line'],5)
+
+    def test_link_destinations_and_suffixes(self):
+        self.skill(body=BODY + '[guide](references/a.md) [guide](<references/b.md>) [guide](references/c.md "Title") references/d.md#install references/e.md?x=1 https://example.invalid/a.md#part')
+        self.assertEqual({f['claim'] for f in self.report()['findings']}, {'references/a.md', 'references/b.md', 'references/c.md', 'references/d.md', 'references/e.md'})
+
+    def test_relative_parent_and_dot_paths(self):
+        p = self.skill(body=BODY + '../shared/a.md ./references/a.md ../absent/a.md')
+        (self.root/'shared').mkdir(); (self.root/'shared/a.md').touch()
+        (p/'references').mkdir(); (p/'references/a.md').touch()
+        # A root fallback for ../absent would point outside the audit root.
+        self.assertEqual([f['claim'] for f in self.report()['findings']], ['../absent/a.md'])
+
+    def test_extensions_and_directories(self):
+        extensions = 'png jpg jpeg gif svg webp ico pdf csv html htm css xml ps1 bat cmd rb php java c h cpp hpp ipynb'.split()
+        self.skill(body=BODY + ' '.join('other/a.' + ext for ext in extensions) + ' assets/ templates/')
+        self.assertEqual(self.kinds()['referenced-file'], len(extensions) + 2)
+
+    def test_windows_script(self):
+        p = self.skill(body=BODY + r'scripts\run.ps1')
+        (p/'scripts').mkdir(); f = p/'scripts/run.ps1'; f.write_text('hello'); f.chmod(0o644)
+        finding = self.report()['findings'][0]
+        self.assertEqual((finding['kind'], finding['claim']), ('script-not-executable', 'scripts/run.ps1'))
